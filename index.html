@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="am" class="h-full bg-slate-900 text-slate-100">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Guadaye Baltina Mart</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Noto+Sans+Ethiopic:wght@400;600;700&display=swap" rel="stylesheet">
+<script>tailwind.config={theme:{extend:{fontFamily:{sans:['Plus Jakarta Sans','Noto Sans Ethiopic','sans-serif']}}}}</script>
+<style type="text/tailwindcss">
+.inp{@apply w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-sm text-slate-100 focus:outline-none focus:border-amber-500}
+.card{@apply bg-slate-900 border border-slate-800 rounded-2xl p-3}
+.lbl{@apply block text-xs text-slate-400 mb-1 font-medium}
+.btn{@apply rounded-xl font-bold text-xs py-2.5 px-3 flex items-center justify-center gap-1}
+.am{@apply bg-amber-500 text-slate-950}.gr{@apply bg-slate-800 text-slate-200}
+</style>
+<style>.no-scrollbar::-webkit-scrollbar{display:none}.no-scrollbar{scrollbar-width:none}</style>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInAnonymously,signInWithEmailAndPassword} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import {getFirestore,collection,doc,setDoc,deleteDoc,writeBatch,increment,onSnapshot,query,orderBy,limit} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+const MOM_EMAIL="mom@mart.com"; // same email as Mom's Firebase Authentication user
+const cfg={apiKey:"AIzaSyCa4zXhFLTvp8eseRAQ-YEbOtzQZvaB4I8",authDomain:"guadayemart.firebaseapp.com",projectId:"guadayemart",storageBucket:"guadayemart.firebasestorage.app",messagingSenderId:"213102148191",appId:"1:213102148191:web:cfbc402bd70af6028ef9ea"};
+const app=initializeApp(cfg),auth=getAuth(app),db=getFirestore(app);
+
+// ===== Translations (am = Amharic, en = English) =====
+const T={en:{who:"Who is using the app?",admin:"Admin",adminSub:"Owner: full control",shop:"Shopping",shopSub:"Shopkeeper: sell & view",pw:"Password",enter:"Enter",badPw:"Incorrect password",
+items:"Items",sales:"Sales",alerts:"Alerts",search:"Search...",all:"All",in_stock:"In Shop",out_of_stock:"Sold Out",factory_low:"Factory Low",in_transit:"In Transit",
+addItem:"Add New Item",noItems:"No items yet",left:"left",kg:"kg",etb:"ETB",perKg:"per kg",sell:"Sell",reportOut:"Report sold out",send:"Send / Status",unsynced:"not uploaded yet",
+name:"Product name",price:"Price per kg (ETB)",stock:"Kg in shop now",low:"Alert me below (kg)",status:"Status",cam:"Take photo",gal:"Gallery",save:"Save",cancel:"Cancel",
+sendTitle:"Send to shop / Status",sentKg:"Kg sent to shop",note:"Note (optional)",update:"Update & notify",
+newSale:"New Sale",choose:"-- Choose item --",add:"Add",cartEmpty:"Cart is empty",total:"Total",complete:"Complete sale",revenue:"Revenue",kgSold:"Kg sold",today:"Today",daily:"Daily totals",history:"Sales history",noSales:"No sales on this day",nSales:"{n} sales",del:"delete",
+q1:"¼ (Erub)",q2:"½ (Gimash)",q3:"¾",soldErr:"This item is sold out",onlyLeft:"Only {q} left in shop",pick:"Choose a quantity",saving:"Saving...",saved:"Saved ✓",fail:"NOT SAVED",ask:"Are you sure?",
+nOut:"{item} is SOLD OUT at the shop. Please send more.",nLow:"{item}: only {q} left in shop.",nSent:"{q} of {item} sent to the shop.",nStatus:"{item} status: {s}.",noNotif:"No alerts",
+syncOk:"Live sync",syncPend:"Changes not uploaded yet...",perm:"Permission denied: check Firestore rules"},
+am:{who:"ማን ነው የሚጠቀመው?",admin:"አስተዳዳሪ",adminSub:"ሙሉ መብት",shop:"ሱቅ",shopSub:"ሽያጭ ለመመዝገብ",pw:"የይለፍ ቃል",enter:"ግባ",badPw:"የይለፍ ቃሉ ተሳስቷል",
+items:"እቃዎች",sales:"ሽያጭ",alerts:"ማሳወቂያ",search:"ፈልግ...",all:"ሁሉም",in_stock:"ሱቅ ውስጥ",out_of_stock:"አልቋል",factory_low:"ፋብሪካ ላይ ትንሽ",in_transit:"በመንገድ ላይ",
+addItem:"አዲስ እቃ ጨምር",noItems:"ገና ምንም እቃ የለም",left:"ቀርቷል",kg:"ኪሎ",etb:"ብር",perKg:"በኪሎ",sell:"ሽጥ",reportOut:"አልቋል ብለህ አሳውቅ",send:"ላክ / ሁኔታ",unsynced:"ገና አልተላከም",
+name:"የእቃ ስም",price:"ዋጋ በኪሎ (ብር)",stock:"አሁን ሱቅ ያለ (ኪሎ)",low:"ከዚህ በታች ሲሆን አሳውቀኝ (ኪሎ)",status:"ሁኔታ",cam:"ፎቶ አንሳ",gal:"ከጋለሪ",save:"አስቀምጥ",cancel:"ተመለስ",
+sendTitle:"ወደ ሱቅ ላክ / ሁኔታ ቀይር",sentKg:"ወደ ሱቅ የተላከ (ኪሎ)",note:"ማስታወሻ (አማራጭ)",update:"አዘምን እና አሳውቅ",
+newSale:"አዲስ ሽያጭ",choose:"-- እቃ ምረጥ --",add:"ጨምር",cartEmpty:"ዝርዝሩ ባዶ ነው",total:"ድምር",complete:"ሽያጩን አጠናቅ",revenue:"ገቢ",kgSold:"የተሸጠ ኪሎ",today:"ዛሬ",daily:"የቀን ድምር",history:"የሽያጭ ታሪክ",noSales:"በዚህ ቀን ሽያጭ የለም",nSales:"{n} ሽያጭ",del:"ሰርዝ",
+q1:"¼ (እሩብ)",q2:"½ (ግማሽ)",q3:"¾ (ሦስት እሩብ)",soldErr:"ይህ እቃ አልቋል",onlyLeft:"በሱቅ {q} ብቻ ቀርቷል",pick:"መጠን ይምረጡ",saving:"በማስቀመጥ ላይ...",saved:"ተቀምጧል ✓",fail:"አልተቀመጠም",ask:"እርግጠኛ ነዎት?",
+nOut:"{item} በሱቅ አልቋል። እባክዎ ይላኩ።",nLow:"{item}፦ {q} ብቻ ቀርቷል።",nSent:"{q} {item} ወደ ሱቅ ተልኳል።",nStatus:"የ{item} ሁኔታ፦ {s}።",noNotif:"ማሳወቂያ የለም",
+syncOk:"በቀጥታ ተገናኝቷል",syncPend:"ለውጦች ገና አልተላኩም...",perm:"ፈቃድ ተከልክሏል፦ የFirestore ደንቦችን ያረጋግጡ"}};
+let lang=localStorage.lang||'am';
+const t=(k,v={})=>String(T[lang][k]??T.en[k]??k).replace(/\{(\w+)\}/g,(_,x)=>v[x]??'');
+
+// ===== Helpers =====
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const dKey=(x=Date.now())=>{const d=new Date(x);return`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+const tm=x=>new Date(x).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+const money=n=>Number(n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fmtQ=q=>{q=+q||0;const w=Math.floor(q),f={0.25:'¼',0.5:'½',0.75:'¾'}[+(q-w).toFixed(2)];return(f?(w?w+f:f):+q.toFixed(2))+' '+t('kg')};
+const PH='https://placehold.co/100x100/1e293b/f59e0b?text=Baltina';
+const STAT={in_stock:'emerald',out_of_stock:'rose',factory_low:'amber',in_transit:'blue'};
+const isOut=i=>i.status==='out_of_stock'||!(i.shopQty>0);
+
+let isMom=false,role=localStorage.role||'',tab='items',filter='all',viewDate=dKey();
+let items=[],sales=[],notifs=[],cart=[],img='',editId=null,sendId=null,unsubs=[],firstN=true;
+
+function toast(m,type='info'){const e=document.createElement('div');
+  e.className='p-3 rounded-xl text-xs font-semibold shadow-lg border backdrop-blur-md '+(type==='error'?'bg-rose-950/90 border-rose-800 text-rose-200':type==='success'?'bg-emerald-950/90 border-emerald-800 text-emerald-200':'bg-slate-900/90 border-slate-700 text-slate-200');
+  e.textContent=m;$('toasts').appendChild(e);setTimeout(()=>e.remove(),type==='error'?8000:2500)}
+function run(p,m){toast(m);p.then(()=>toast(t('saved'),'success')).catch(e=>{console.error(e);toast(t('fail')+': '+(e.code||e.message),'error')})}
+function setSync(m,bad){$('syncText').textContent=m;$('syncBar').className='border-b px-3 py-1 flex items-center gap-1.5 text-[11px] '+(bad?'bg-rose-950/80 border-rose-800/50 text-rose-300':'bg-emerald-950/80 border-emerald-800/50 text-emerald-300')}
+
+// ===== Language =====
+function toggleLang(){lang=lang==='am'?'en':'am';localStorage.lang=lang;applyLang()}
+function applyLang(){
+  document.documentElement.lang=lang;
+  document.querySelectorAll('[data-i]').forEach(e=>e.textContent=t(e.dataset.i));
+  document.querySelectorAll('[data-p]').forEach(e=>e.placeholder=t(e.dataset.p));
+  document.querySelectorAll('.langBtn').forEach(e=>e.textContent=lang==='am'?'EN':'አማ');
+  const so=['in_stock','out_of_stock','in_transit','factory_low'].map(s=>`<option value="${s}">${t(s)}</option>`).join('');
+  $('itemStatus').innerHTML=so;$('sendStatus').innerHTML=so;
+  $('kgWhole').innerHTML=Array.from({length:31},(_,n)=>`<option value="${n}">${n} ${t('kg')}</option>`).join('');
+  $('kgPart').innerHTML=[[0,'—'],[.25,t('q1')],[.5,t('q2')],[.75,t('q3')]].map(([v,l])=>`<option value="${v}">${l}</option>`).join('');
+  $('kgWhole').value=1;
+  $('roleText').textContent=isMom?t('admin'):t('shop');
+  renderFilters();renderItems();fillSaleSelect();renderCart();renderSales();renderNotifs();lucide.createIcons();
+}
+
+// ===== Auth & role screen =====
+onAuthStateChanged(auth,u=>{
+  if(!u){signInAnonymously(auth).catch(e=>setSync(e.code,true));return}
+  isMom=!u.isAnonymous&&u.email===MOM_EMAIL;
+  if(isMom)role='admin';
+  $('roleText').textContent=isMom?t('admin'):t('shop');
+  $('adminBar').classList.toggle('hidden',!isMom);
+  gate();startListeners();renderItems();renderSales()});
+const gate=()=>$('roleScreen').classList.toggle('hidden',isMom||role==='shop');
+function showRoles(){$('pwBox').classList.add('hidden');$('roleScreen').classList.remove('hidden')}
+function pickShop(){role='shop';localStorage.role='shop';if(isMom)signInAnonymously(auth);gate()}
+function pickAdmin(){if(isMom){role='admin';localStorage.role='admin';gate();return}$('pwBox').classList.remove('hidden');$('pwIn').focus()}
+function loginAdmin(){signInWithEmailAndPassword(auth,MOM_EMAIL,$('pwIn').value).then(()=>{role='admin';localStorage.role='admin';$('pwIn').value=''}).catch(()=>toast(t('badPw'),'error'))}
+
+// ===== Live data =====
+function startListeners(){
+  unsubs.forEach(u=>u());unsubs=[];firstN=true;
+  const err=e=>{console.error(e);setSync(e.code==='permission-denied'?t('perm'):e.code,true)};
+  unsubs.push(onSnapshot(collection(db,'items'),s=>{
+    items=s.docs.map(d=>({id:d.id,pending:d.metadata.hasPendingWrites,...d.data()})).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+    renderItems();fillSaleSelect();s.metadata.hasPendingWrites?setSync(t('syncPend'),true):setSync(t('syncOk'))},err));
+  unsubs.push(onSnapshot(query(collection(db,'sales'),orderBy('createdAt','desc'),limit(1000)),s=>{
+    sales=s.docs.map(d=>{const x={id:d.id,...d.data()};x.dateKey=x.dateKey||dKey(x.createdAt);x.lines=x.lines||[{name:x.itemName,qty:x.qty||1,price:0}];return x});renderSales()},err));
+  unsubs.push(onSnapshot(query(collection(db,'notifications'),orderBy('createdAt','desc'),limit(50)),s=>{
+    notifs=s.docs.map(d=>({id:d.id,...d.data()}));
+    if(!firstN&&tab!=='alerts'&&s.docChanges().some(c=>c.type==='added'&&!c.doc.metadata.hasPendingWrites))$('dot').classList.remove('hidden');
+    firstN=false;renderNotifs()},err));
+}
+
+// ===== Tabs / filters =====
+function switchTab(x){tab=x;['items','sales','alerts'].forEach(n=>{$('v-'+n).classList.toggle('hidden',n!==x);$('n-'+n).className='flex flex-col items-center gap-1 '+(n===x?'text-amber-400':'text-slate-400')});if(x==='alerts')$('dot').classList.add('hidden')}
+function setFilter(f){filter=f;renderFilters();renderItems()}
+function renderFilters(){$('filters').innerHTML=['all','in_stock','out_of_stock','factory_low','in_transit'].map(f=>`<button onclick="setFilter('${f}')" class="px-3 py-1.5 rounded-lg whitespace-nowrap text-xs ${f===filter?'bg-amber-500 text-slate-950 font-bold':'bg-slate-900 text-slate-300 border border-slate-800'}">${t(f)}</button>`).join('')}
+
+// ===== Items =====
+function renderItems(){
+  const q=$('searchInput').value.toLowerCase();
+  const list=items.filter(i=>(filter==='all'||i.status===filter)&&(i.name||'').toLowerCase().includes(q));
+  $('itemsList').innerHTML=list.length?list.map(i=>{
+    const out=isOut(i),lowQ=!out&&i.shopQty<=(i.lowAt??5),c=STAT[i.status]||'slate';
+    return`<div class="card space-y-2"><div class="flex gap-3">
+      <img src="${esc(i.image)||PH}" onerror="this.src='${PH}'" class="w-20 h-20 rounded-xl object-cover border border-slate-800 shrink-0">
+      <div class="flex-1 min-w-0">
+        <div class="flex items-start justify-between gap-2"><h4 class="font-bold text-sm text-white truncate">${esc(i.name)}</h4><span class="bg-${c}-950/80 text-${c}-300 border border-${c}-800 px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap">${t(i.status)}</span></div>
+        <p class="text-base font-extrabold text-amber-400 mt-0.5">${money(i.price)} ${t('etb')} <span class="text-[10px] text-slate-400 font-medium">${t('perKg')}</span></p>
+        <p class="text-xs font-bold ${out||lowQ?'text-rose-400':'text-emerald-400'}">${out?t('out_of_stock'):fmtQ(i.shopQty)+' '+t('left')}</p>
+        ${i.pending?`<p class="text-[10px] text-rose-400 font-bold">⏳ ${t('unsynced')}</p>`:''}
+      </div></div>
+      <div class="flex gap-1.5 pt-2 border-t border-slate-800/80">${isMom?`
+        <button onclick="openSend('${i.id}')" class="btn gr flex-1 !text-amber-400"><i data-lucide="truck" class="w-3.5 h-3.5"></i>${t('send')}</button>
+        <button onclick="editItem('${i.id}')" class="btn gr"><i data-lucide="edit-3" class="w-3.5 h-3.5"></i></button>
+        <button onclick="deleteItem('${i.id}')" class="btn bg-rose-950/60 text-rose-400"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>`:`
+        <button onclick="reportOut('${i.id}')" class="btn flex-1 bg-rose-950/40 border border-rose-800/40 text-rose-300"><i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i>${t('reportOut')}</button>
+        <button onclick="goSell('${i.id}')" ${out?'disabled':''} class="btn bg-emerald-600 text-white ${out?'opacity-30':''}"><i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i>${t('sell')}</button>`}
+      </div></div>`}).join(''):`<p class="text-center py-10 text-slate-500 text-xs">${t('noItems')}</p>`;
+  lucide.createIcons();
+}
+function onPhoto(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();
+  r.onload=ev=>{const im=new Image();im.onload=()=>{const s=Math.min(1,400/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);img=c.toDataURL('image/jpeg',.7);prev()};im.src=ev.target.result};
+  r.readAsDataURL(f);e.target.value=''}
+function prev(){$('imgPrev').src=img;$('imgPrev').classList.toggle('hidden',!img);$('imgIcon').classList.toggle('hidden',!!img)}
+function openAdd(){editId=null;img='';$('itemForm').reset();$('itemLow').value=5;prev();$('itemModal').classList.remove('hidden')}
+function editItem(id){const i=items.find(x=>x.id===id);if(!i)return;editId=id;img=i.image||'';
+  $('itemName').value=i.name;$('itemPrice').value=i.price;$('itemStock').value=i.shopQty||0;$('itemLow').value=i.lowAt??5;$('itemStatus').value=i.status;prev();$('itemModal').classList.remove('hidden')}
+const closeItem=()=>$('itemModal').classList.add('hidden');
+function saveItem(e){e.preventDefault();
+  const name=$('itemName').value.trim(),price=parseFloat($('itemPrice').value);if(!name||!(price>0))return;
+  const id=editId||'item-'+Date.now(),old=items.find(i=>i.id===id);
+  run(setDoc(doc(db,'items',id),{name,price,shopQty:parseFloat($('itemStock').value)||0,lowAt:parseFloat($('itemLow').value)||5,status:$('itemStatus').value,image:img||old?.image||'',updatedAt:Date.now()},{merge:true}),t('saving'));closeItem()}
+function deleteItem(id){if(confirm(t('ask')))run(deleteDoc(doc(db,'items',id)),t('saving'))}
+
+// Notifications are stored as data (kind/item/qty) and translated when displayed
+function note(b,kind,item,q,x={}){const n=Date.now();b.set(doc(db,'notifications','n-'+n+'-'+Math.random().toString(36).slice(2,5)),{kind,item,q,createdAt:n,...x})}
+function openSend(id){const i=items.find(x=>x.id===id);if(!i)return;sendId=id;$('sendName').textContent=i.name;$('sendStatus').value=i.status;$('sendQty').value='';$('sendNote').value='';$('sendModal').classList.remove('hidden')}
+const closeSend=()=>$('sendModal').classList.add('hidden');
+function confirmSend(){const i=items.find(x=>x.id===sendId);if(!i)return;
+  const sent=parseFloat($('sendQty').value)||0,st=$('sendStatus').value,nt=$('sendNote').value.trim(),b=writeBatch(db);
+  const u={status:sent>0?'in_stock':st,updatedAt:Date.now()};if(sent>0)u.shopQty=increment(sent);
+  b.update(doc(db,'items',i.id),u);note(b,sent>0?'sent':'status',i.name,sent,{s:u.status,note:nt});
+  run(b.commit(),t('saving'));closeSend()}
+function reportOut(id){const i=items.find(x=>x.id===id);if(!i||!confirm(t('ask')))return;const b=writeBatch(db);
+  b.update(doc(db,'items',id),{status:'out_of_stock',shopQty:0,updatedAt:Date.now()});note(b,'out',i.name,0);run(b.commit(),t('saving'))}
+
+// ===== Sales =====
+function fillSaleSelect(){const s=$('saleSel'),c=s.value;
+  s.innerHTML=`<option value="">${t('choose')}</option>`+items.map(i=>isOut(i)?`<option disabled>${esc(i.name)} (${t('out_of_stock')})</option>`:`<option value="${i.id}">${esc(i.name)} · ${money(i.price)} ${t('etb')} · ${fmtQ(i.shopQty)}</option>`).join('');s.value=c}
+function goSell(id){switchTab('sales');$('saleSel').value=id;$('saleSel').focus()}
+function addToCart(id,q){const i=items.find(x=>x.id===id);if(!i)return;
+  if(isOut(i))return toast(t('soldErr'),'error');
+  const l=cart.find(c=>c.id===id),want=(l?l.qty:0)+q;
+  if(want>i.shopQty)return toast(t('onlyLeft',{q:fmtQ(i.shopQty)}),'error');
+  l?l.qty=want:cart.push({id,name:i.name,price:i.price,qty:q});renderCart()}
+function addFromForm(){const id=$('saleSel').value,q=(+$('kgWhole').value)+(+$('kgPart').value);
+  if(!id||!q)return toast(t('pick'),'error');addToCart(id,q);$('kgWhole').value=1;$('kgPart').value=0}
+function changeQty(i,d){const c=cart[i],it=items.find(x=>x.id===c.id),n=c.qty+d;
+  if(n<=0)cart.splice(i,1);else if(n>(it?.shopQty||0))return toast(t('onlyLeft',{q:fmtQ(it?.shopQty)}),'error');else c.qty=n;renderCart()}
+function renderCart(){const tot=cart.reduce((a,c)=>a+c.price*c.qty,0);
+  $('cartList').innerHTML=cart.length?cart.map((c,i)=>`<div class="flex items-center gap-2 bg-slate-950 border border-slate-800 rounded-xl p-2 text-xs">
+    <div class="flex-1 min-w-0"><p class="font-bold text-white truncate">${esc(c.name)}</p><p class="text-[10px] text-slate-400">${money(c.price)} ${t('etb')} ${t('perKg')}</p></div>
+    <button onclick="changeQty(${i},-.25)" class="w-7 h-7 rounded-lg bg-slate-800 font-bold">−</button><span class="min-w-[3.5rem] text-center font-bold">${fmtQ(c.qty)}</span><button onclick="changeQty(${i},.25)" class="w-7 h-7 rounded-lg bg-slate-800 font-bold">+</button>
+    <span class="w-16 text-right font-extrabold text-amber-400">${money(c.price*c.qty)}</span></div>`).join(''):`<p class="text-xs text-slate-500 text-center py-2">${t('cartEmpty')}</p>`;
+  $('cartTotal').textContent=money(tot)+' '+t('etb');$('doneBtn').disabled=!cart.length;$('doneBtn').classList.toggle('opacity-40',!cart.length)}
+function completeSale(){if(!cart.length)return;const now=Date.now(),b=writeBatch(db);
+  const lines=cart.map(c=>({name:c.name,price:c.price,qty:c.qty})),total=lines.reduce((a,l)=>a+l.price*l.qty,0);
+  b.set(doc(db,'sales','sale-'+now+'-'+Math.random().toString(36).slice(2,6)),{lines,total,createdAt:now,dateKey:dKey(now),seller:isMom?'Admin':'Shop'});
+  cart.forEach(c=>{const it=items.find(x=>x.id===c.id);if(!it)return;const had=it.shopQty||0,left=had-c.qty,low=it.lowAt??5;
+    const u={shopQty:increment(-c.qty),updatedAt:now};if(left<=0)u.status='out_of_stock';b.update(doc(db,'items',c.id),u);
+    if(left<=0)note(b,'out',it.name,0);else if(had>low&&left<=low)note(b,'low',it.name,left)});
+  run(b.commit(),t('saving'));cart=[];renderCart()}
+function deleteSale(id){if(confirm(t('ask')))run(deleteDoc(doc(db,'sales',id)),t('saving'))}
+function pickDate(d){viewDate=d||dKey();renderSales()}
+function renderSales(){
+  $('momSales').classList.toggle('hidden',!isMom);
+  const day=isMom?viewDate:dKey(),ds=sales.filter(s=>s.dateKey===day);
+  const rev=ds.reduce((a,s)=>a+s.total,0),kg=ds.reduce((a,s)=>a+s.lines.reduce((b,l)=>b+l.qty,0),0);
+  $('stRev').textContent=money(rev)+' '+t('etb');$('stKg').textContent=fmtQ(kg);
+  $('stLbl').textContent=(day===dKey()?t('today'):day)+' · '+t('nSales',{n:ds.length});
+  $('salesList').innerHTML=ds.length?ds.map(s=>`<div class="card flex items-center justify-between gap-2 text-xs"><div class="min-w-0">
+    <p class="font-bold text-white">${s.lines.map(l=>`${fmtQ(l.qty)} ${esc(l.name)}`).join(', ')}</p><p class="text-[10px] text-slate-400">${esc(s.seller||'')} · ${tm(s.createdAt)}</p></div>
+    <div class="text-right shrink-0"><p class="font-extrabold text-amber-400">+${money(s.total)}</p>${isMom?`<button onclick="deleteSale('${s.id}')" class="text-[10px] text-rose-400">${t('del')}</button>`:''}</div></div>`).join(''):`<p class="text-xs text-slate-500 text-center py-4">${t('noSales')}</p>`;
+  if(isMom){$('dayPick').value=viewDate;const by={};sales.forEach(s=>{(by[s.dateKey]??={n:0,t:0});by[s.dateKey].n++;by[s.dateKey].t+=s.total});
+    const rows=Object.keys(by).sort().reverse().slice(0,14);
+    $('daily').innerHTML=rows.length?`<p class="text-xs font-bold text-slate-400 uppercase">${t('daily')}</p>`+rows.map(k=>`<button onclick="pickDate('${k}')" class="w-full flex justify-between text-xs rounded-xl px-3 py-2 border ${k===day?'bg-amber-500/10 border-amber-500/40':'bg-slate-900 border-slate-800'}"><span class="font-semibold">${k===dKey()?t('today'):k} <span class="text-slate-500 font-normal">· ${t('nSales',{n:by[k].n})}</span></span><span class="font-extrabold text-amber-400">${money(by[k].t)} ${t('etb')}</span></button>`).join(''):''}}
+
+// ===== Alerts =====
+const nText=n=>{const k={out:'nOut',low:'nLow',sent:'nSent',status:'nStatus'}[n.kind];
+  return k?t(k,{item:n.item,q:fmtQ(n.q),s:n.s?t(n.s):''})+(n.note?' '+n.note:''):(n.message||'')};
+function renderNotifs(){$('nBadge').textContent=notifs.length;
+  $('notifList').innerHTML=notifs.length?notifs.map(n=>`<div class="card space-y-1"><div class="flex justify-between text-[10px] text-slate-500"><span class="font-bold ${n.kind==='out'||n.kind==='low'?'text-rose-400':'text-amber-400'}">${n.kind==='out'||n.kind==='low'?'⚠':'ℹ'}</span><span>${dKey(n.createdAt)} ${tm(n.createdAt)}</span></div><p class="text-xs text-slate-200">${esc(nText(n))}</p></div>`).join(''):`<p class="text-xs text-slate-500 text-center py-4">${t('noNotif')}</p>`}
+
+Object.assign(window,{toggleLang,showRoles,pickShop,pickAdmin,loginAdmin,switchTab,setFilter,renderItems,onPhoto,openAdd,editItem,closeItem,saveItem,deleteItem,openSend,closeSend,confirmSend,reportOut,goSell,addFromForm,changeQty,completeSale,deleteSale,pickDate});
+applyLang();
+</script>
+</head>
+
+<body class="h-full flex justify-center bg-black font-sans antialiased text-slate-100 select-none">
+<div class="w-full max-w-md h-full bg-slate-950 flex flex-col relative overflow-hidden border-x border-slate-800/80">
+
+<header class="sticky top-0 z-30 bg-slate-900/90 backdrop-blur-md border-b border-slate-800 px-4 py-3 flex items-center justify-between">
+  <div><h1 class="font-extrabold text-base text-white">Guadaye Baltina <span class="text-[10px] bg-amber-500/20 text-amber-400 border border-amber-500/30 px-1.5 py-0.5 rounded-md uppercase">Mart</span></h1><p class="text-[11px] text-amber-400 font-semibold leading-none mt-0.5" id="roleText"></p></div>
+  <div class="flex gap-1.5"><button onclick="toggleLang()" class="langBtn btn gr !py-1.5"></button><button onclick="showRoles()" class="btn gr !py-1.5"><i data-lucide="repeat" class="w-4 h-4"></i></button></div>
+</header>
+<div id="syncBar" class="border-b border-slate-800 px-3 py-1 flex items-center gap-1.5 text-[11px] text-slate-400"><span class="w-2 h-2 rounded-full bg-current animate-pulse"></span><span id="syncText">...</span></div>
+
+<main class="flex-1 overflow-y-auto p-4 pb-24 no-scrollbar">
+  <section id="v-items" class="space-y-4">
+    <div class="relative"><i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i><input id="searchInput" oninput="renderItems()" data-p="search" class="inp pl-10"></div>
+    <div id="filters" class="flex gap-1.5 overflow-x-auto no-scrollbar"></div>
+    <div id="adminBar" class="hidden"><button onclick="openAdd()" class="btn am w-full !py-3 !text-sm"><i data-lucide="plus-circle" class="w-5 h-5"></i><span data-i="addItem"></span></button></div>
+    <div id="itemsList" class="space-y-3"></div>
+  </section>
+
+  <section id="v-sales" class="hidden space-y-4">
+    <div id="momSales" class="hidden space-y-2"><div class="flex items-center gap-2"><span class="text-xs text-slate-400" data-i="today"></span><input type="date" id="dayPick" onchange="pickDate(this.value)" class="inp flex-1"></div><div id="daily" class="space-y-1.5"></div></div>
+    <div class="grid grid-cols-2 gap-3">
+      <div class="card"><p class="text-xs text-slate-400" data-i="revenue"></p><p class="text-lg font-extrabold text-amber-400" id="stRev"></p><p class="text-[10px] text-slate-500" id="stLbl"></p></div>
+      <div class="card"><p class="text-xs text-slate-400" data-i="kgSold"></p><p class="text-lg font-extrabold text-emerald-400" id="stKg"></p></div>
+    </div>
+    <div class="card p-4 space-y-3">
+      <h3 class="text-sm font-bold text-white" data-i="newSale"></h3>
+      <select id="saleSel" class="inp"></select>
+      <div class="flex gap-2"><select id="kgWhole" class="inp"></select><select id="kgPart" class="inp"></select><button onclick="addFromForm()" class="btn am" data-i="add"></button></div>
+      <div id="cartList" class="space-y-1.5"></div>
+      <div class="flex justify-between items-center border-t border-slate-800 pt-3"><span class="text-xs text-slate-400" data-i="total"></span><span id="cartTotal" class="text-lg font-extrabold text-amber-400"></span></div>
+      <button id="doneBtn" onclick="completeSale()" class="btn w-full bg-emerald-600 text-white !text-sm"><span data-i="complete"></span></button>
+    </div>
+    <div class="space-y-2"><h3 class="text-xs font-bold text-slate-400 uppercase" data-i="history"></h3><div id="salesList" class="space-y-2"></div></div>
+  </section>
+
+  <section id="v-alerts" class="hidden space-y-3">
+    <div class="flex justify-between items-center"><h3 class="text-sm font-bold text-white" data-i="alerts"></h3><span id="nBadge" class="text-xs font-bold bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded-full">0</span></div>
+    <div id="notifList" class="space-y-2.5"></div>
+  </section>
+</main>
+
+<nav class="absolute bottom-0 inset-x-0 z-30 bg-slate-900/95 backdrop-blur-lg border-t border-slate-800 py-2 flex justify-around">
+  <button onclick="switchTab('items')" id="n-items" class="flex flex-col items-center gap-1 text-amber-400"><i data-lucide="grid" class="w-5 h-5"></i><span class="text-[10px] font-bold" data-i="items"></span></button>
+  <button onclick="switchTab('sales')" id="n-sales" class="flex flex-col items-center gap-1 text-slate-400"><i data-lucide="receipt" class="w-5 h-5"></i><span class="text-[10px] font-bold" data-i="sales"></span></button>
+  <button onclick="switchTab('alerts')" id="n-alerts" class="flex flex-col items-center gap-1 text-slate-400"><div class="relative"><i data-lucide="bell" class="w-5 h-5"></i><span id="dot" class="hidden absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-500 rounded-full border-2 border-slate-900"></span></div><span class="text-[10px] font-bold" data-i="alerts"></span></button>
+</nav>
+
+<!-- Add / edit item -->
+<div id="itemModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 overflow-y-auto">
+  <form id="itemForm" onsubmit="saveItem(event)" class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-sm p-4 space-y-3">
+    <div class="flex items-center gap-3">
+      <div class="w-16 h-16 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center overflow-hidden shrink-0"><i data-lucide="image" class="w-6 h-6 text-slate-600" id="imgIcon"></i><img id="imgPrev" class="hidden w-full h-full object-cover" alt=""></div>
+      <div class="flex-1 flex flex-col gap-1.5">
+        <input type="file" id="fCam" accept="image/*" capture="environment" onchange="onPhoto(event)" class="hidden">
+        <input type="file" id="fGal" accept="image/*" onchange="onPhoto(event)" class="hidden">
+        <button type="button" onclick="fCam.click()" class="btn gr"><i data-lucide="camera" class="w-4 h-4 text-amber-400"></i><span data-i="cam"></span></button>
+        <button type="button" onclick="fGal.click()" class="btn gr"><i data-lucide="image" class="w-4 h-4 text-amber-400"></i><span data-i="gal"></span></button>
+      </div>
+    </div>
+    <div><label class="lbl" data-i="name"></label><input id="itemName" required class="inp"></div>
+    <div class="grid grid-cols-2 gap-2">
+      <div><label class="lbl" data-i="price"></label><input type="number" step="0.5" min="0" id="itemPrice" required class="inp"></div>
+      <div><label class="lbl" data-i="stock"></label><input type="number" step="0.25" min="0" id="itemStock" value="0" class="inp"></div>
+    </div>
+    <div class="grid grid-cols-2 gap-2">
+      <div><label class="lbl" data-i="low"></label><input type="number" step="0.5" min="0" id="itemLow" value="5" class="inp"></div>
+      <div><label class="lbl" data-i="status"></label><select id="itemStatus" class="inp"></select></div>
+    </div>
+    <div class="flex gap-2 pt-1"><button type="button" onclick="closeItem()" class="btn gr flex-1" data-i="cancel"></button><button type="submit" class="btn am flex-1" data-i="save"></button></div>
+  </form>
+</div>
+
+<!-- Send to shop / status -->
+<div id="sendModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+  <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-sm p-4 space-y-3">
+    <h3 class="text-base font-bold text-white" data-i="sendTitle"></h3><p class="text-xs text-amber-400 font-semibold" id="sendName"></p>
+    <div><label class="lbl" data-i="sentKg"></label><input type="number" step="0.25" min="0" id="sendQty" class="inp"></div>
+    <div><label class="lbl" data-i="status"></label><select id="sendStatus" class="inp"></select></div>
+    <div><label class="lbl" data-i="note"></label><input id="sendNote" class="inp"></div>
+    <div class="flex gap-2"><button onclick="closeSend()" class="btn gr flex-1" data-i="cancel"></button><button onclick="confirmSend()" class="btn am flex-1" data-i="update"></button></div>
+  </div>
+</div>
+
+<!-- Big role screen -->
+<div id="roleScreen" class="fixed inset-0 z-[70] bg-slate-950 flex flex-col items-center justify-center p-6 gap-4">
+  <h2 class="text-xl font-extrabold text-white text-center" data-i="who"></h2>
+  <button onclick="pickAdmin()" class="w-full max-w-xs bg-amber-500 text-slate-950 rounded-3xl py-9 shadow-lg"><span class="block text-2xl font-extrabold" data-i="admin"></span><span class="text-xs font-semibold" data-i="adminSub"></span></button>
+  <div id="pwBox" class="hidden w-full max-w-xs flex gap-2"><input id="pwIn" type="password" data-p="pw" class="inp"><button onclick="loginAdmin()" class="btn am" data-i="enter"></button></div>
+  <button onclick="pickShop()" class="w-full max-w-xs bg-emerald-600 text-white rounded-3xl py-9 shadow-lg"><span class="block text-2xl font-extrabold" data-i="shop"></span><span class="text-xs font-semibold" data-i="shopSub"></span></button>
+  <button onclick="toggleLang()" class="langBtn text-sm text-slate-400 underline"></button>
+</div>
+
+<div id="toasts" class="fixed top-14 left-1/2 -translate-x-1/2 w-full max-w-xs z-[80] pointer-events-none space-y-2 px-2"></div>
+</div>
+</body>
+</html>
